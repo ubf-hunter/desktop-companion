@@ -5,8 +5,11 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const ROOT = app.getAppPath();
-const WIN_W = 260;
-const WIN_H = 340;
+// Fenêtre fixe et assez grande pour la plus grande taille + les sauts ;
+// la zone vide est transparente et laisse passer les clics.
+const WIN_W = 300;
+const WIN_H = 320;
+const SIZES = { small: 140, medium: 180, large: 240 };
 
 // Pack privé (ignoré par Git) s'il existe, sinon le personnage de démonstration.
 function resolvePackDir() {
@@ -79,15 +82,54 @@ function createWindow() {
   else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
 }
 
-function createTray() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  const iconPath = manifest.icon ? path.join(PACK_DIR, manifest.icon) : path.join(ROOT, 'build', 'tray.png');
-  const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
-  tray = new Tray(icon);
-  tray.setToolTip(`${manifest.name} — compagnon de bureau`);
-  tray.setContextMenu(Menu.buildFromTemplate([
+function settings() {
+  const st = readState();
+  return { size: SIZES[st.size] ? st.size : 'medium', height: SIZES[st.size] ?? SIZES.medium, wander: st.wander !== false };
+}
+function pushSettings() {
+  win?.webContents.send('settings', settings());
+  tray?.setContextMenu(buildMenu());
+}
+
+// Promenade : glisse la fenêtre horizontalement, sans sortir de l'écran.
+let wanderTimer = null;
+function stopWander() {
+  if (wanderTimer) clearInterval(wanderTimer);
+  wanderTimer = null;
+}
+function wander() {
+  if (!win || wanderTimer || !settings().wander) return null;
+  const [x0, y] = win.getPosition();
+  const a = screen.getDisplayMatching(win.getBounds()).workArea;
+  const minX = a.x - 40;
+  const maxX = a.x + a.width - WIN_W + 40;
+  let dist = 120 + Math.random() * 260;
+  let dir = Math.random() < 0.5 ? -1 : 1;
+  if (x0 + dir * dist < minX || x0 + dir * dist > maxX) dir = -dir;
+  const target = Math.max(minX, Math.min(maxX, x0 + dir * dist));
+  const duration = Math.max(1200, Math.abs(target - x0) * 12);
+  const start = Date.now();
+  wanderTimer = setInterval(() => {
+    const t = Math.min(1, (Date.now() - start) / duration);
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    win.setPosition(Math.round(x0 + (target - x0) * e), y);
+    if (t >= 1) {
+      stopWander();
+      writeState({ x: Math.round(target), y });
+    }
+  }, 16);
+  return { direction: dir, duration };
+}
+
+function buildMenu() {
+  const st = settings();
+  const size = (key, label) => ({ label, type: 'radio', checked: st.size === key, click: () => { writeState({ size: key }); pushSettings(); } });
+  return Menu.buildFromTemplate([
     { label: 'Afficher / masquer', click: () => (win.isVisible() ? win.hide() : win.show()) },
+    { label: 'Taille', submenu: [size('small', 'Petite'), size('medium', 'Moyenne'), size('large', 'Grande')] },
+    { label: 'Se promener', type: 'checkbox', checked: st.wander, click: (item) => { writeState({ wander: item.checked }); pushSettings(); } },
     { label: 'Replacer en bas à droite', click: () => {
+      stopWander();
       const a = screen.getPrimaryDisplay().workArea;
       const pos = { x: a.x + a.width - WIN_W - 24, y: a.y + a.height - WIN_H };
       win.setPosition(pos.x, pos.y);
@@ -95,7 +137,16 @@ function createTray() {
     } },
     { type: 'separator' },
     { label: 'Quitter', role: 'quit' },
-  ]));
+  ]);
+}
+
+function createTray() {
+  const manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
+  const iconPath = manifest.icon ? path.join(PACK_DIR, manifest.icon) : path.join(ROOT, 'build', 'tray.png');
+  const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip(`${manifest.name} — compagnon de bureau`);
+  tray.setContextMenu(buildMenu());
 }
 
 // --- IPC ---
@@ -103,6 +154,9 @@ ipcMain.handle('pack:get', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
   return manifest;
 });
+
+ipcMain.handle('settings:get', () => settings());
+ipcMain.handle('wander', () => wander());
 
 ipcMain.on('mouse:over-character', (_e, over) => {
   if (!win) return;
@@ -112,6 +166,7 @@ ipcMain.on('mouse:over-character', (_e, over) => {
 
 let drag = null;
 ipcMain.on('drag:start', (_e, { screenX, screenY }) => {
+  stopWander();
   const [wx, wy] = win.getPosition();
   drag = { screenX, screenY, wx, wy };
 });

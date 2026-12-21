@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { backgroundAlpha, keepMainComponents, blendPatch, alphaBBox } from '../scripts/lib/sprites.mjs';
 
-// Image RGB de W×H remplie de blanc, avec un anneau noir et un intérieur blanc.
-function ringImage(W = 20, H = 20) {
+// Image RGB W×H : fond blanc pur, anneau noir, intérieur de la couleur `inside`.
+function ringImage(inside = 246, W = 40, H = 40) {
   const rgb = new Uint8Array(W * H * 3).fill(255);
-  for (let y = 5; y <= 14; y++)
-    for (let x = 5; x <= 14; x++) {
-      const border = x === 5 || x === 14 || y === 5 || y === 14;
-      if (border) rgb.fill(0, (y * W + x) * 3, (y * W + x) * 3 + 3);
+  for (let y = 5; y <= 34; y++)
+    for (let x = 5; x <= 34; x++) {
+      const border = x === 5 || x === 34 || y === 5 || y === 34;
+      rgb.fill(border ? 0 : inside, (y * W + x) * 3, (y * W + x) * 3 + 3);
     }
   return { rgb, W, H };
 }
@@ -20,11 +20,18 @@ test('le fond blanc relié au bord devient transparent', () => {
   assert.equal(a[2 * W + 2], 0);
 });
 
-test('le blanc enfermé dans le contour reste opaque (vêtements blancs)', () => {
-  const { rgb, W, H } = ringImage();
+test('le blanc légèrement ombré enfermé reste opaque (vêtements blancs)', () => {
+  const { rgb, W, H } = ringImage(246);
   const a = backgroundAlpha(rgb, W, H);
-  assert.equal(a[10 * W + 10], 255);
+  assert.equal(a[20 * W + 20], 255);
   assert.equal(a[5 * W + 5], 255);
+});
+
+test('un trou de blanc pur enfermé (entre cheveux et épaules) devient transparent', () => {
+  const { rgb, W, H } = ringImage(255);
+  const a = backgroundAlpha(rgb, W, H, { minHoleSize: 50 });
+  assert.equal(a[20 * W + 20], 0);
+  assert.ok(a[5 * W + 5] > 0, 'le contour reste visible');
 });
 
 test('les petits éléments détachés (traits, étincelles) sont retirés', () => {

@@ -7,11 +7,14 @@ function isNearWhite(rgb, i, tol) {
 }
 
 /**
- * Calcule l'alpha en retirant uniquement le blanc RELIÉ AU BORD de l'image
- * (remplissage par diffusion). Le blanc enfermé par un contour — tunique,
- * cape — reste opaque. Les pixels de bordure reçoivent un alpha adouci.
+ * Calcule l'alpha du personnage :
+ * 1. le blanc RELIÉ AU BORD de l'image devient transparent (remplissage par diffusion) ;
+ * 2. les zones blanches ENFERMÉES (ex. entre une couette et l'épaule) deviennent aussi
+ *    transparentes si leur blanc est « pur » (moyenne ≥ holeMean). Les vêtements blancs,
+ *    toujours un peu ombrés (≈ 246–250), restent opaques ;
+ * 3. les pixels en bordure du fond reçoivent un alpha adouci.
  */
-export function backgroundAlpha(rgb, W, H, { tolerance = 8 } = {}) {
+export function backgroundAlpha(rgb, W, H, { tolerance = 8, holeMean = 252.5, holeFloor = 240, minHoleSize = 200 } = {}) {
   const bg = new Uint8Array(W * H);
   const stack = [];
   const push = (x, y) => {
@@ -30,6 +33,25 @@ export function backgroundAlpha(rgb, W, H, { tolerance = 8 } = {}) {
     if (x < W - 1) push(x + 1, y);
     if (y > 0) push(x, y - 1);
     if (y < H - 1) push(x, y + 1);
+  }
+
+  // Trous enfermés : composantes de pixels très clairs non reliées au bord.
+  const light = (p) => rgb[p * 3] >= holeFloor && rgb[p * 3 + 1] >= holeFloor && rgb[p * 3 + 2] >= holeFloor;
+  const seen = new Uint8Array(W * H);
+  for (let s0 = 0; s0 < W * H; s0++) {
+    if (bg[s0] || seen[s0] || !light(s0)) continue;
+    const comp = [s0];
+    seen[s0] = 1;
+    let sum = 0;
+    for (let k = 0; k < comp.length; k++) {
+      const p = comp[k];
+      sum += rgb[p * 3] + rgb[p * 3 + 1] + rgb[p * 3 + 2];
+      const x = p % W, y = (p - x) / W;
+      for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1]) {
+        if (q >= 0 && !bg[q] && !seen[q] && light(q)) { seen[q] = 1; comp.push(q); }
+      }
+    }
+    if (comp.length >= minHoleSize && sum / comp.length / 3 >= holeMean) for (const p of comp) bg[p] = 1;
   }
 
   const alpha = new Uint8Array(W * H);

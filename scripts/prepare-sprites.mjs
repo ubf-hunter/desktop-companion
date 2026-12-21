@@ -36,7 +36,9 @@ for (const [key, def] of Object.entries(config.frames)) {
     if (p.W !== W || p.H !== H) throw new Error(`${key} : le patch n'a pas la même taille que l'image de base`);
     rgb = blendPatch(rgb, p.rgb, W, H, def.patch.rect, def.patch.feather ?? 12);
   }
-  const alpha = keepMainComponents(backgroundAlpha(rgb, W, H), W, H, 0.05);
+  // fillHoles: false = garder les zones blanches enfermées (vêtements aussi blancs que le fond).
+  const holeMean = def.fillHoles === false ? Infinity : undefined;
+  const alpha = keepMainComponents(backgroundAlpha(rgb, W, H, { holeMean }), W, H, 0.05);
   frames[key] = { rgb, alpha, W, H };
   console.log(`✓ ${key}`);
 }
@@ -64,9 +66,13 @@ const outW = Math.round(width * scale);
 function toRGBA({ rgb, alpha, W, H }) {
   const rgba = Buffer.alloc(W * H * 4);
   for (let p = 0; p < W * H; p++) {
-    rgba[p * 4] = rgb[p * 3];
-    rgba[p * 4 + 1] = rgb[p * 3 + 1];
-    rgba[p * 4 + 2] = rgb[p * 3 + 2];
+    const a = alpha[p] / 255;
+    for (let c = 0; c < 3; c++) {
+      // Bords semi-transparents : on retire le blanc mélangé au trait, sinon une
+      // frange claire apparaît sur un bureau sombre.
+      const v = rgb[p * 3 + c];
+      rgba[p * 4 + c] = a > 0 && a < 1 ? Math.max(0, Math.min(255, Math.round((v - 255 * (1 - a)) / a))) : v;
+    }
     rgba[p * 4 + 3] = alpha[p];
   }
   return sharp(rgba, { raw: { width: W, height: H, channels: 4 } });

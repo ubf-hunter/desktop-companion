@@ -13,10 +13,17 @@ body,
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding-bottom: 6px;
+  box-sizing: border-box;
 }
 
 .stage.dragging {
   cursor: grabbing;
+}
+
+.flip,
+.actor {
+  transform-origin: 50% 100%;
 }
 
 /* Respiration : léger étirement vertical depuis les pieds. */
@@ -24,6 +31,9 @@ body,
   position: relative;
   transform-origin: 50% 100%;
   animation: breathe 3.6s ease-in-out infinite;
+}
+.breath.slow {
+  animation-duration: 5.5s;
 }
 
 @keyframes breathe {
@@ -36,9 +46,65 @@ body,
   }
 }
 
+/* Mouvements spontanés */
+.motion-sway {
+  animation: sway 3.2s ease-in-out;
+}
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-3deg);
+  }
+  75% {
+    transform: rotate(3deg);
+  }
+}
+
+.motion-hop {
+  animation: hop 1.1s ease-out;
+}
+@keyframes hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  15% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+  40% {
+    transform: translateY(-28px) scale(0.97, 1.04);
+  }
+  65% {
+    transform: translateY(0) scale(1.04, 0.96);
+  }
+  80% {
+    transform: translateY(-8px);
+  }
+}
+
+.motion-float {
+  animation: float 1.6s ease-in-out infinite;
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(-14px);
+  }
+  50% {
+    transform: translateY(-22px);
+  }
+}
+
 .frame {
   display: block;
   pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.frame.instant {
+  transition: none;
 }
 
 .overlay {
@@ -55,7 +121,8 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .breath {
-    animation: none;
+  .breath,
+  .actor {
+    animation: none !important;
   }
 }

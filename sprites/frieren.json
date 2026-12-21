@@ -9,7 +9,7 @@
       "patch": { "src": "36.webp", "rect": [470, 270, 830, 395], "feather": 14 }
     },
     "idle_content": { "src": "35.webp" },
-    "alert": { "src": "12.webp" },
+    "alert": { "src": "12.webp", "fillHoles": false },
     "sleep": { "src": "13.webp" },
     "happy": { "src": "14.webp" },
     "float": { "src": "34.webp" }

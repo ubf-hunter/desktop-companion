@@ -1,0 +1,18 @@
+{
+  "name": "Frieren",
+  "outDir": "assets-private/frieren",
+  "outputHeight": 480,
+  "frames": {
+    "idle": { "src": "16.webp" },
+    "idle_blink": {
+      "src": "16.webp",
+      "patch": { "src": "36.webp", "rect": [470, 270, 830, 395], "feather": 14 }
+    },
+    "idle_content": { "src": "35.webp" },
+    "alert": { "src": "12.webp" },
+    "sleep": { "src": "13.webp" },
+    "happy": { "src": "14.webp" },
+    "float": { "src": "34.webp" }
+  },
+  "icon": { "frame": "idle", "rect": [380, 120, 880, 620] }
+}

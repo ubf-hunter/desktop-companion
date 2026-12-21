@@ -1,0 +1,6 @@
+node_modules/
+dist/
+out/
+# Images et packs des personnages : privés, jamais versionnés
+assets-private/
+*.log

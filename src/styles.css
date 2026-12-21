@@ -1,0 +1,61 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+.stage {
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.stage.dragging {
+  cursor: grabbing;
+}
+
+/* Respiration : léger étirement vertical depuis les pieds. */
+.breath {
+  position: relative;
+  transform-origin: 50% 100%;
+  animation: breathe 3.6s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.006, 1.014);
+  }
+}
+
+.frame {
+  display: block;
+  pointer-events: none;
+}
+
+.overlay {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+}
+
+.error {
+  font: 12px sans-serif;
+  color: #c00;
+  background: #fff;
+  padding: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breath {
+    animation: none;
+  }
+}

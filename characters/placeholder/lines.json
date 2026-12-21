@@ -1,0 +1,8 @@
+{
+  "pause": ["C'est l'heure d'une pause.", "Lève-toi et étire-toi un peu."],
+  "hourly": ["Il est {h} h."],
+  "habit": ["Rappel : {label}."],
+  "task": ["C'est le moment : {label}."],
+  "done": ["Bien joué !"],
+  "later": ["D'accord, plus tard."]
+}

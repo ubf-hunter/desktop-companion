@@ -1,14 +1,15 @@
 // Processus principal Electron : fenêtre transparente, toujours au premier plan,
 // qui laisse passer les clics sauf sur le personnage.
-const { app, BrowserWindow, ipcMain, protocol, screen, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, screen, Tray, Menu, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const scheduler = require('./scheduler.cjs');
 
 const ROOT = app.getAppPath();
-// Fenêtre fixe et assez grande pour la plus grande taille + les sauts ;
-// la zone vide est transparente et laisse passer les clics.
-const WIN_W = 300;
-const WIN_H = 320;
+// La fenêtre est une bande transparente de toute la largeur de l'écran : le personnage
+// s'y déplace en CSS (fluide, synchronisé sur l'écran) au lieu de déplacer la fenêtre.
+// La zone vide laisse passer les clics.
+const WIN_H = 460; // de la place au-dessus de la tête pour la bulle de dialogue
 const SIZES = { small: 140, medium: 180, large: 240 };
 
 // Pack privé (ignoré par Git) s'il existe, sinon le personnage de démonstration.
@@ -24,6 +25,8 @@ function resolvePackDir() {
 }
 const PACK_DIR = resolvePackDir();
 const STATE_FILE = path.join(app.getPath('userData'), 'state.json');
+const REMINDERS_FILE = path.join(app.getPath('userData'), 'reminders.json');
+const DEV_URL = process.env.VITE_DEV_SERVER_URL;
 
 const MIME = { '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webp': 'image/webp' };
 
@@ -34,31 +37,34 @@ protocol.registerSchemesAsPrivileged([
 function readState() {
   try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { return {}; }
 }
+// Écriture atomique : fichier temporaire puis renommage, pour ne jamais laisser un JSON tronqué.
+function writeJSON(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2));
+  fs.renameSync(file + '.tmp', file);
+}
 function writeState(patch) {
-  const next = { ...readState(), ...patch };
-  fs.mkdirSync(path.dirname(STATE_FILE), { recursive: true });
-  fs.writeFileSync(STATE_FILE, JSON.stringify(next, null, 2));
+  writeJSON(STATE_FILE, { ...readState(), ...patch });
 }
 
-// Position initiale : la dernière connue si elle est encore visible, sinon en bas à droite.
-function initialPosition() {
-  const { x, y } = readState();
-  if (Number.isFinite(x) && Number.isFinite(y)) {
-    const visible = screen.getAllDisplays().some(({ workArea: a }) =>
-      x + WIN_W / 2 >= a.x && x + WIN_W / 2 <= a.x + a.width && y + WIN_H / 2 >= a.y && y + WIN_H / 2 <= a.y + a.height);
-    if (visible) return { x, y };
-  }
-  const a = screen.getPrimaryDisplay().workArea;
-  return { x: a.x + a.width - WIN_W - 24, y: a.y + a.height - WIN_H };
+// Bande : sur l'écran mémorisé (sinon le principal), à la hauteur mémorisée si elle tient.
+function stripBounds() {
+  const st = readState();
+  const displays = screen.getAllDisplays();
+  const d = displays.find((x) => x.id === st.displayId) ?? screen.getPrimaryDisplay();
+  const a = d.workArea;
+  const maxY = a.y + a.height - WIN_H;
+  const y = Number.isFinite(st.y) ? Math.max(a.y, Math.min(maxY, st.y)) : maxY;
+  return { x: a.x, y, width: a.width, height: WIN_H, displayId: d.id };
 }
 
 let win;
 let tray;
 
 function createWindow() {
-  const { x, y } = initialPosition();
+  const { x, y, width, height } = stripBounds();
   win = new BrowserWindow({
-    x, y, width: WIN_W, height: WIN_H,
+    x, y, width, height,
     transparent: true,
     frame: false,
     resizable: false,
@@ -71,6 +77,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       sandbox: true,
+      autoplayPolicy: 'no-user-gesture-required', // le petit son des rappels
+      backgroundThrottling: false, // animations régulières même quand la fenêtre n'a pas le focus
     },
   });
   win.setAlwaysOnTop(true, 'floating');
@@ -78,8 +86,75 @@ function createWindow() {
   // pour que la page détecte quand la souris passe sur le personnage.
   win.setIgnoreMouseEvents(true, { forward: true });
 
-  if (process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL);
+  if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
+}
+
+// --- Fenêtre de réglages des rappels (classique, avec cadre et clavier) ---
+let settingsWin = null;
+function openSettings() {
+  if (settingsWin) return settingsWin.focus();
+  settingsWin = new BrowserWindow({
+    width: 480,
+    height: 680,
+    title: 'Rappels',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
+  });
+  if (DEV_URL) settingsWin.loadURL(`${DEV_URL}/settings.html`);
+  else settingsWin.loadFile(path.join(ROOT, 'dist', 'settings.html'));
+  settingsWin.on('closed', () => (settingsWin = null));
+}
+
+// --- Rappels ---
+// Le processus principal est la source de vérité : il planifie, met en file,
+// et la page ne fait qu'afficher la bulle et renvoyer « Fait » ou « Plus tard ».
+const TICK_MS = 30_000;
+const IDLE_RESET_S = 5 * 60; // 5 min sans clavier ni souris = la pause est déjà prise
+let reminders = { config: scheduler.defaultConfig(), runtime: {} };
+let queue = [];
+let current = null;
+let idleReset = false;
+
+function loadReminders() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(REMINDERS_FILE, 'utf8'));
+    reminders = { config: { ...scheduler.defaultConfig(), ...saved.config }, runtime: saved.runtime ?? {} };
+  } catch {}
+  const now = Date.now();
+  reminders.runtime = scheduler.catchUp(reminders.config, scheduler.sync(reminders.config, reminders.runtime, now), now);
+  saveReminders();
+}
+function saveReminders() {
+  writeJSON(REMINDERS_FILE, reminders);
+}
+
+function tick() {
+  const now = Date.now();
+  const idle = powerMonitor.getSystemIdleTime();
+  if (idle >= IDLE_RESET_S && !idleReset) {
+    idleReset = true;
+    reminders.runtime = scheduler.resetPause(reminders.config, reminders.runtime, now);
+    saveReminders();
+  } else if (idle < IDLE_RESET_S) {
+    idleReset = false;
+  }
+  for (const r of scheduler.due(reminders.config, reminders.runtime, now)) {
+    if (current?.key !== r.key && !queue.some((q) => q.key === r.key)) queue.push(r);
+  }
+  showNext();
+}
+
+function showNext() {
+  if (current || !queue.length || !win) return;
+  current = queue.shift();
+  if (!win.isVisible()) win.show();
+  win.webContents.send('reminder:show', { ...current, hour: new Date().getHours() });
+}
+
+function fireTest() {
+  queue.push({ key: 'test', kind: 'task', label: 'vérifier que la bulle fonctionne' });
+  showNext();
 }
 
 function settings() {
@@ -91,49 +166,27 @@ function pushSettings() {
   tray?.setContextMenu(buildMenu());
 }
 
-// Promenade : glisse la fenêtre horizontalement, sans sortir de l'écran.
-let wanderTimer = null;
-function stopWander() {
-  if (wanderTimer) clearInterval(wanderTimer);
-  wanderTimer = null;
-}
-function wander() {
-  if (!win || wanderTimer || !settings().wander) return null;
-  const [x0, y] = win.getPosition();
-  const a = screen.getDisplayMatching(win.getBounds()).workArea;
-  const minX = a.x - 40;
-  const maxX = a.x + a.width - WIN_W + 40;
-  let dist = 120 + Math.random() * 260;
-  let dir = Math.random() < 0.5 ? -1 : 1;
-  if (x0 + dir * dist < minX || x0 + dir * dist > maxX) dir = -dir;
-  const target = Math.max(minX, Math.min(maxX, x0 + dir * dist));
-  const duration = Math.max(1200, Math.abs(target - x0) * 12);
-  const start = Date.now();
-  wanderTimer = setInterval(() => {
-    const t = Math.min(1, (Date.now() - start) / duration);
-    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    win.setPosition(Math.round(x0 + (target - x0) * e), y);
-    if (t >= 1) {
-      stopWander();
-      writeState({ x: Math.round(target), y });
-    }
-  }, 16);
-  return { direction: dir, duration };
+function placeStrip() {
+  if (!win) return;
+  const b = stripBounds();
+  win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
 }
 
 function buildMenu() {
   const st = settings();
   const size = (key, label) => ({ label, type: 'radio', checked: st.size === key, click: () => { writeState({ size: key }); pushSettings(); } });
   return Menu.buildFromTemplate([
+    { label: 'Rappels…', click: openSettings },
+    { label: 'Tester un rappel', click: fireTest },
+    { type: 'separator' },
     { label: 'Afficher / masquer', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: 'Taille', submenu: [size('small', 'Petite'), size('medium', 'Moyenne'), size('large', 'Grande')] },
     { label: 'Se promener', type: 'checkbox', checked: st.wander, click: (item) => { writeState({ wander: item.checked }); pushSettings(); } },
     { label: 'Replacer en bas à droite', click: () => {
-      stopWander();
-      const a = screen.getPrimaryDisplay().workArea;
-      const pos = { x: a.x + a.width - WIN_W - 24, y: a.y + a.height - WIN_H };
-      win.setPosition(pos.x, pos.y);
-      writeState(pos);
+      const d = screen.getPrimaryDisplay();
+      writeState({ displayId: d.id, y: d.workArea.y + d.workArea.height - WIN_H, cx: null });
+      placeStrip();
+      win.webContents.send('place:reset');
     } },
     { type: 'separator' },
     { label: 'Quitter', role: 'quit' },
@@ -156,7 +209,27 @@ ipcMain.handle('pack:get', () => {
 });
 
 ipcMain.handle('settings:get', () => settings());
-ipcMain.handle('wander', () => wander());
+
+ipcMain.on('reminder:answer', (_e, { key, action }) => {
+  if (!current || current.key !== key) return;
+  if (key !== 'test') {
+    reminders.runtime = scheduler.ack(reminders.config, reminders.runtime, key, action, Date.now());
+    saveReminders();
+  }
+  current = null;
+  setTimeout(showNext, 2500); // laisser la réponse du personnage s'afficher
+});
+
+ipcMain.handle('reminders:get', () => reminders.config);
+ipcMain.handle('reminders:save', (_e, config) => {
+  reminders.config = config;
+  reminders.runtime = scheduler.sync(config, reminders.runtime, Date.now());
+  saveReminders();
+  return reminders.config;
+});
+// Position horizontale du personnage dans la bande (gérée par la page).
+ipcMain.handle('place:get', () => readState().cx ?? null);
+ipcMain.on('place:save', (_e, cx) => writeState({ cx: Math.round(cx) }));
 
 ipcMain.on('mouse:over-character', (_e, over) => {
   if (!win) return;
@@ -164,21 +237,22 @@ ipcMain.on('mouse:over-character', (_e, over) => {
   else win.setIgnoreMouseEvents(true, { forward: true });
 });
 
+// Déplacement à la souris : la page gère l'horizontale, la fenêtre ne bouge qu'en hauteur.
 let drag = null;
-ipcMain.on('drag:start', (_e, { screenX, screenY }) => {
-  stopWander();
-  const [wx, wy] = win.getPosition();
-  drag = { screenX, screenY, wx, wy };
+ipcMain.on('drag:start', (_e, { screenY }) => {
+  drag = { screenY, wy: win.getPosition()[1] };
 });
-ipcMain.on('drag:move', (_e, { screenX, screenY }) => {
+ipcMain.on('drag:move', (_e, { screenY }) => {
   if (!drag) return;
-  win.setPosition(Math.round(drag.wx + screenX - drag.screenX), Math.round(drag.wy + screenY - drag.screenY));
+  const a = screen.getDisplayMatching(win.getBounds()).workArea;
+  const y = Math.max(a.y, Math.min(a.y + a.height - WIN_H, Math.round(drag.wy + screenY - drag.screenY)));
+  const [x] = win.getPosition();
+  win.setPosition(x, y);
 });
 ipcMain.on('drag:end', () => {
   if (!drag) return;
   drag = null;
-  const [x, y] = win.getPosition();
-  writeState({ x, y });
+  writeState({ y: win.getPosition()[1] });
 });
 
 app.whenReady().then(() => {
@@ -200,6 +274,19 @@ app.whenReady().then(() => {
   });
   createWindow();
   createTray();
+  loadReminders();
+  setInterval(tick, TICK_MS);
+  win.webContents.once('did-finish-load', () => setTimeout(tick, 3000));
+  screen.on('display-metrics-changed', placeStrip);
+  screen.on('display-removed', placeStrip);
+  powerMonitor.on('resume', () => {
+    reminders.runtime = scheduler.catchUp(reminders.config, reminders.runtime, Date.now());
+    saveReminders();
+  });
+  powerMonitor.on('unlock-screen', () => {
+    reminders.runtime = scheduler.resetPause(reminders.config, reminders.runtime, Date.now());
+    saveReminders();
+  });
   console.log(`[companion] pack : ${PACK_DIR}`);
 });
 

@@ -3,6 +3,14 @@
 
 const noop = () => {};
 
+const DEFAULT_REMINDERS = {
+  pause: { enabled: true, everyMin: 50 },
+  hourly: { enabled: true, from: 8, to: 20 },
+  habits: [{ id: 'eau', label: "Boire un verre d'eau", everyMin: 120, enabled: true }],
+  tasks: [],
+  snoozeMin: 10,
+};
+
 async function browserPack() {
   for (const base of ['/assets-private/frieren/', '/characters/placeholder/']) {
     const res = await fetch(`${base}manifest.json`).catch(() => null);
@@ -16,7 +24,13 @@ export const api = window.companion
       getPack: async () => ({ ...(await window.companion.getPack()), baseUrl: 'pack://local/' }),
       getSettings: window.companion.getSettings,
       onSettings: window.companion.onSettings,
-      wander: window.companion.wander,
+      getPlace: window.companion.getPlace,
+      savePlace: window.companion.savePlace,
+      onPlaceReset: window.companion.onPlaceReset,
+      onReminder: window.companion.onReminder,
+      answerReminder: window.companion.answerReminder,
+      getReminders: window.companion.getReminders,
+      saveReminders: window.companion.saveReminders,
       setOverCharacter: window.companion.setOverCharacter,
       dragStart: window.companion.dragStart,
       dragMove: window.companion.dragMove,
@@ -27,5 +41,15 @@ export const api = window.companion
       getSettings: async () => ({ size: 'medium', height: 180, wander: true }),
       onSettings: noop,
       // Dans le navigateur, la fenêtre ne bouge pas : on simule seulement la durée.
-      wander: async () => ({ direction: Math.random() < 0.5 ? -1 : 1, duration: 2500 }),
+      getPlace: async () => null,
+      savePlace: noop,
+      onPlaceReset: noop,
+      // Aperçu navigateur : window.__fireReminder('pause') simule un rappel.
+      onReminder: (fn) => {
+        window.__fireReminder = (kind = 'pause', label = 'Pause') =>
+          fn({ key: 'test', kind, label, hour: new Date().getHours() });
+      },
+      answerReminder: (key, action) => console.info('[aperçu] réponse', key, action),
+      getReminders: async () => JSON.parse(localStorage.getItem('reminders') ?? 'null') ?? DEFAULT_REMINDERS,
+      saveReminders: async (config) => (localStorage.setItem('reminders', JSON.stringify(config)), config),
       setOverCharacter: noop, dragStart: noop, dragMove: noop, dragEnd: noop };

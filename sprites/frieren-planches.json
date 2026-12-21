@@ -1,0 +1,15 @@
+{
+  "name": "Frieren",
+  "outDir": "assets-private/frieren",
+  "outputHeight": 480,
+  "lines": "sprites/frieren.lines.json",
+  "sheets": [
+    { "src": "planche1.png", "poses": ["idle", "idle_content", "happy", "alert", "yawn", "sleep"] },
+    { "src": "planche2.png", "ref": "idle_ref", "poses": ["idle_ref", "float", "float_front", "wave", "stretch", "read"] }
+  ],
+  "frames": {
+    "float": { "offsetY": 0 },
+    "float_front": { "offsetY": 0 }
+  },
+  "icon": { "frame": "idle" }
+}

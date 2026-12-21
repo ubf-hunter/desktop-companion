@@ -2,5 +2,9 @@
   "name": "Démo",
   "width": 240,
   "height": 300,
-  "frames": { "idle": "idle.svg", "idle_blink": "idle_blink.svg" }
+  "frames": {
+    "idle": "idle.svg",
+    "idle_blink": "idle_blink.svg"
+  },
+  "lines": "lines.json"
 }

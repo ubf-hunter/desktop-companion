@@ -1,0 +1,25 @@
+{
+  "pause": [
+    "Tu travailles depuis un moment. Même les mages se reposent… surtout les mages.",
+    "Lève-toi, étire-toi. Le grimoire ne s'envolera pas.",
+    "Une petite pause ? Je garde ta place.",
+    "Tes yeux ont besoin de regarder au loin. Le plafond compte."
+  ],
+  "hourly": [
+    "Il est {h} h. Le temps passe vite… pour vous, les humains.",
+    "{h} h. Je l'ai remarqué, alors je te le dis.",
+    "Déjà {h} h. Je n'ai rien fait de particulier, et c'est très bien."
+  ],
+  "habit": [
+    "C'est l'heure : {label}.",
+    "{label}. Je te le rappelle, puisque tu oublies toujours.",
+    "Petit rituel : {label}. Ça ne prend qu'un instant."
+  ],
+  "task": [
+    "C'est le moment : {label}.",
+    "Tu m'avais demandé de te le rappeler : {label}.",
+    "{label}. J'ai attendu jusqu'à maintenant, comme prévu."
+  ],
+  "done": ["Bien.", "Parfait. Je retourne à ma lecture.", "Tu vois, ce n'était pas si long."],
+  "later": ["D'accord. Je reviendrai dans un moment.", "Plus tard, alors. Je suis patiente.", "Très bien. Je note."]
+}

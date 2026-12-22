@@ -374,6 +374,8 @@ export default function Character({ pack, settings, lines }) {
   }, [pack]);
 
   const height = settings.height;
+  const anchorX = pack.anchorX ?? 0.5;
+  const groundY = pack.groundY ?? 1;
   return (
     <div className={`stage${dragging ? ' dragging' : ''}`}>
       <div className="mover" ref={moverRef} style={{ width }}>
@@ -386,9 +388,17 @@ export default function Character({ pack, settings, lines }) {
             onLater={bubble.withActions ? () => answer('later') : null}
           />
         )}
+        {/* Ombre au sol : reste au sol quand elle s'élève (rétrécit et pâlit). */}
+        <div
+          className={`shadow${lifted ? ' up' : ''} motion-${motion}`}
+          style={{ left: `${anchorX * 100}%`, bottom: `${(1 - groundY) * height - 5}px`, width: width * 0.55 }}
+        />
         <div className={`lift${lifted ? ' up' : ''}`}>
           <div className="bob">
-            <div className="flip" style={{ transform: flipped ? 'scaleX(-1)' : undefined }}>
+            <div
+              className="flip"
+              style={{ transform: flipped ? 'scaleX(-1)' : undefined, transformOrigin: `${anchorX * 100}% 100%` }}
+            >
               <div className={`actor motion-${motion}`}>
                 <div className="swap" ref={swapRef}>
                   <div className={`breath${pose === 'sleep' ? ' slow' : ''}`}>

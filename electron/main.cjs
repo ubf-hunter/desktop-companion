@@ -10,7 +10,7 @@ const ROOT = app.getAppPath();
 // s'y déplace en CSS (fluide, synchronisé sur l'écran) au lieu de déplacer la fenêtre.
 // La zone vide laisse passer les clics.
 const WIN_H = 460; // de la place au-dessus de la tête pour la bulle de dialogue
-const SIZES = { small: 140, medium: 180, large: 240 };
+const SIZES = { small: 105, medium: 135, large: 190 };
 
 // Pack privé (ignoré par Git) s'il existe, sinon le personnage de démonstration.
 function resolvePackDir() {
@@ -52,7 +52,11 @@ function writeState(patch) {
 // (la zone au-dessus de la tête est vide) pour que le personnage monte jusqu'au bord.
 function yRange(a) {
   const charH = settings().height;
-  return { min: a.y - (WIN_H - charH - 16), max: a.y + a.height - WIN_H };
+  // Hauteur réelle : à 125 % ou 150 %, Windows arrondit (460 demandés -> 463 obtenus).
+  // Sans en tenir compte, la fenêtre débordait de quelques pixels sur la barre des
+  // tâches, sur toute la largeur, et la perturbait. On garde aussi 2 px d'écart.
+  const realH = win ? Math.max(WIN_H, win.getBounds().height) : WIN_H + 4;
+  return { min: a.y - (realH - charH - 16), max: a.y + a.height - realH - 2 };
 }
 // Hauteur minimale pour que la bulle d'un rappel soit visible.
 const BUBBLE_ROOM = 150;
@@ -181,14 +185,25 @@ function settings() {
   return { size: SIZES[st.size] ? st.size : 'medium', height: SIZES[st.size] ?? SIZES.medium, wander: st.wander !== false };
 }
 function pushSettings() {
+  placeStrip(); // la taille change les limites verticales
   win?.webContents.send('settings', settings());
   tray?.setContextMenu(buildMenu());
+}
+
+// Journal de diagnostic (dev) : position de la fenêtre en DIP et en pixels physiques.
+function logBounds(why) {
+  if (!DEV_URL || !win) return;
+  const b = win.getBounds();
+  const phys = screen.dipToScreenRect(win, b);
+  const d = screen.getDisplayMatching(b);
+  console.log(`[geom] ${why} win=${JSON.stringify(b)} phys=${JSON.stringify(phys)} workArea=${JSON.stringify(d.workArea)} bounds=${JSON.stringify(d.bounds)}`);
 }
 
 function placeStrip() {
   if (!win) return;
   const b = stripBounds();
   win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
+  logBounds('placeStrip');
 }
 
 function buildMenu() {
@@ -272,6 +287,7 @@ ipcMain.on('drag:move', (_e, { screenY }) => {
 ipcMain.on('drag:end', () => {
   if (!drag) return;
   drag = null;
+  logBounds('drag:end');
   writeState({ y: win.getPosition()[1] });
 });
 
@@ -297,7 +313,14 @@ app.whenReady().then(() => {
   loadReminders();
   setInterval(tick, TICK_MS);
   win.webContents.once('did-finish-load', () => setTimeout(tick, 3000));
-  screen.on('display-metrics-changed', placeStrip);
+  screen.on('display-metrics-changed', (_e, d, changed) => {
+    if (DEV_URL) console.log(`[geom] display-metrics-changed ${JSON.stringify(changed)} workArea=${JSON.stringify(d.workArea)}`);
+    placeStrip();
+  });
+  win.webContents.once('did-finish-load', () => {
+    placeStrip(); // recaler avec la hauteur réelle de la fenêtre
+    logBounds('load');
+  });
   screen.on('display-removed', placeStrip);
   powerMonitor.on('resume', () => {
     reminders.runtime = scheduler.catchUp(reminders.config, reminders.runtime, Date.now());

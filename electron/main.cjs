@@ -48,13 +48,25 @@ function writeState(patch) {
 }
 
 // Bande : sur l'écran mémorisé (sinon le principal), à la hauteur mémorisée si elle tient.
+// Limites verticales de la fenêtre. Elle peut dépasser en haut de l'écran
+// (la zone au-dessus de la tête est vide) pour que le personnage monte jusqu'au bord.
+function yRange(a) {
+  const charH = settings().height;
+  return { min: a.y - (WIN_H - charH - 16), max: a.y + a.height - WIN_H };
+}
+// Hauteur minimale pour que la bulle d'un rappel soit visible.
+const BUBBLE_ROOM = 150;
+function yForBubble(a) {
+  return a.y - (WIN_H - settings().height - 6 - BUBBLE_ROOM);
+}
+
 function stripBounds() {
   const st = readState();
   const displays = screen.getAllDisplays();
   const d = displays.find((x) => x.id === st.displayId) ?? screen.getPrimaryDisplay();
   const a = d.workArea;
-  const maxY = a.y + a.height - WIN_H;
-  const y = Number.isFinite(st.y) ? Math.max(a.y, Math.min(maxY, st.y)) : maxY;
+  const r = yRange(a);
+  const y = Number.isFinite(st.y) ? Math.max(r.min, Math.min(r.max, st.y)) : r.max;
   return { x: a.x, y, width: a.width, height: WIN_H, displayId: d.id };
 }
 
@@ -148,6 +160,13 @@ function tick() {
 function showNext() {
   if (current || !queue.length || !win) return;
   current = queue.shift();
+  // Trop haut pour que la bulle soit visible : on redescend juste ce qu'il faut.
+  {
+    const a = screen.getDisplayMatching(win.getBounds()).workArea;
+    const [x, y] = win.getPosition();
+    const need = yForBubble(a);
+    if (y < need) win.setPosition(x, need);
+  }
   if (!win.isVisible()) win.show();
   win.webContents.send('reminder:show', { ...current, hour: new Date().getHours() });
 }
@@ -245,7 +264,8 @@ ipcMain.on('drag:start', (_e, { screenY }) => {
 ipcMain.on('drag:move', (_e, { screenY }) => {
   if (!drag) return;
   const a = screen.getDisplayMatching(win.getBounds()).workArea;
-  const y = Math.max(a.y, Math.min(a.y + a.height - WIN_H, Math.round(drag.wy + screenY - drag.screenY)));
+  const r = yRange(a);
+  const y = Math.max(r.min, Math.min(r.max, Math.round(drag.wy + screenY - drag.screenY)));
   const [x] = win.getPosition();
   win.setPosition(x, y);
 });

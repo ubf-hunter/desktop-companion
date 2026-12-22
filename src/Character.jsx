@@ -159,6 +159,19 @@ export default function Character({ pack, settings, lines }) {
       show('idle_content');
       await wait(rand(2500, 4000));
     },
+    read: async () => {
+      if (!has('read')) return actions.content();
+      show('read');
+      await wait(rand(5000, 9000));
+    },
+    doze: async () => {
+      // Bâille, puis s'endort (elle reste endormie jusqu'au survol).
+      if (has('yawn')) {
+        show('yawn');
+        await wait(1700);
+      }
+      show('sleep');
+    },
     hop: async () => {
       show('happy');
       setMotion('hop');
@@ -173,12 +186,13 @@ export default function Character({ pack, settings, lines }) {
       const to = clampX(from + dir * dist);
       if (Math.abs(to - from) < 40) return actions.sway();
 
-      // Pose d'abord, puis orientation (la pose de vol regarde vers la gauche).
+      // S'élève de face, puis se tourne vers sa direction (la pose de vol regarde à gauche).
+      show(has('float_front') ? 'float_front' : 'float');
+      setLifted(true);
+      await wait(500);
       show('float');
-      await wait(140);
+      await wait(120);
       flip(to > from);
-      setLifted(true); // s'élève en douceur
-      await wait(450);
 
       const half = widthRef.current / 2;
       walkRef.current = moverRef.current.animate(
@@ -194,9 +208,14 @@ export default function Character({ pack, settings, lines }) {
       } catch {
         // promenade interrompue (rappel, déplacement à la souris)
       }
-      setLifted(false); // redescend
-      await wait(450);
+      // Se remet de face, puis redescend en douceur.
+      if (has('float_front')) {
+        show('float_front');
+        await wait(100);
+      }
       flip(false);
+      setLifted(false);
+      await wait(480);
     },
   };
 
@@ -214,7 +233,9 @@ export default function Character({ pack, settings, lines }) {
       show(has('alert') ? 'alert' : 'idle'); // se réveille ou sursaute
       setBubble({ text: pickLine(lines, r.kind, { label: r.label, hour: r.hour }), withActions: true });
       await wait(1400);
-      if (reminderRef.current === r) show('idle');
+      // Puis un geste adapté : s'étirer pour une pause, saluer pour l'heure.
+      const gesture = { pause: 'stretch', hourly: 'wave' }[r.kind];
+      if (reminderRef.current === r) show(gesture && has(gesture) ? gesture : 'idle');
     });
   }, [pack]);
 
@@ -244,11 +265,11 @@ export default function Character({ pack, settings, lines }) {
       timer = setTimeout(() => {
         if (poseRef.current === 'sleep' || reminderRef.current) return tick();
         if (Date.now() - lastHoverRef.current > DOZE_AFTER_MS && has('sleep')) {
-          show('sleep');
+          run(actions.doze);
           return tick();
         }
         const r = Math.random();
-        const pick = r < 0.3 ? 'sway' : r < 0.55 ? 'content' : r < 0.85 ? 'wander' : r < 0.95 ? 'hop' : null;
+        const pick = r < 0.25 ? 'sway' : r < 0.45 ? 'content' : r < 0.7 ? 'wander' : r < 0.85 ? 'read' : r < 0.95 ? 'hop' : null;
         if (pick) run(actions[pick]);
         tick();
       }, rand(...ACTION_EVERY));

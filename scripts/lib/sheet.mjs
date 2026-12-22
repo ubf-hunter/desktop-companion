@@ -146,6 +146,8 @@ export function alignLayout(frames, margin = 8) {
   const right = Math.ceil(Math.max(...frames.map((f) => f.bbox[2] - f.anchor.cx)));
   const below = Math.max(...frames.map((f) => f.bbox[3] - f.anchor.bottom - off(f)));
   return {
+    ax,
+    ay,
     width: ax + right + margin + 1,
     height: ay + below + margin + 1,
     placements: frames.map((f) => ({ dx: Math.round(ax - f.anchor.cx), dy: ay - f.anchor.bottom - off(f) })),

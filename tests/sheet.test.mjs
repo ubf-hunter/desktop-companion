@@ -68,6 +68,9 @@ test("l'alignement place toutes les ancres au même point, avec un décalage ver
     4,
   );
   const [a, b] = layout.placements;
+  // Le point d'ancrage commun est exposé (pour l'ombre et le retournement).
+  assert.equal(a.dx + 30, layout.ax);
+  assert.equal(a.dy + 100, layout.ay);
   // L'ancre de chacun tombe au même x ; le second est remonté de 15 px.
   assert.equal(a.dx + 30, b.dx + 20);
   assert.equal(a.dy + 100, b.dy + 90 + 15);

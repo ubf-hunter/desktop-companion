@@ -38,7 +38,7 @@ export const api = window.companion
     }
   : {
       getPack: browserPack,
-      getSettings: async () => ({ size: 'medium', height: 180, wander: true }),
+      getSettings: async () => ({ size: 'medium', height: 135, wander: true }),
       onSettings: noop,
       // Dans le navigateur, la fenêtre ne bouge pas : on simule seulement la durée.
       getPlace: async () => null,

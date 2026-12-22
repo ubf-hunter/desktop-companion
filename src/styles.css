@@ -21,6 +21,42 @@ body,
   will-change: transform;
 }
 
+/* Ombre au sol, sous les pieds */
+.shadow {
+  position: absolute;
+  height: 11px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.2) 55%, transparent);
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.33, 0, 0.2, 1),
+    opacity 0.45s ease;
+}
+.shadow.up {
+  transform: translateX(-50%) scale(0.6);
+  opacity: 0.5;
+}
+.shadow.motion-hop {
+  animation: shadow-hop 1.1s ease-out;
+}
+@keyframes shadow-hop {
+  0%,
+  15%,
+  65%,
+  100% {
+    transform: translateX(-50%) scale(1);
+    opacity: 1;
+  }
+  40% {
+    transform: translateX(-50%) scale(0.7);
+    opacity: 0.55;
+  }
+  80% {
+    transform: translateX(-50%) scale(0.9);
+  }
+}
+
 /* Lévitation : montée et descente en douceur, puis léger flottement */
 .lift {
   transition: transform 0.45s cubic-bezier(0.33, 0, 0.2, 1);

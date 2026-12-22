@@ -152,7 +152,16 @@ const outH = config.outputHeight;
 const scale = outH / layout.height;
 const outW = Math.round(layout.width * scale);
 const placed = {};
-const manifest = { name: config.name, width: outW, height: outH, frames: {} };
+// anchorX / groundY : position des pieds dans le cadre (0..1), pour l'ombre au sol
+// et pour retourner le personnage autour de son axe plutôt que du centre du cadre.
+const manifest = {
+  name: config.name,
+  width: outW,
+  height: outH,
+  anchorX: +(layout.ax / layout.width).toFixed(4),
+  groundY: +(layout.ay / layout.height).toFixed(4),
+  frames: {},
+};
 
 for (const [i, k] of keys.entries()) {
   const f = frames[k];

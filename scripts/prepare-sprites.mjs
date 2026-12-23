@@ -5,6 +5,7 @@
 // - "sheets" : planches de poses sur fond vert uni. Chaque personnage trouvé sur la
 //   planche (lu ligne par ligne, de gauche à droite) reçoit le nom suivant de "poses".
 // - "frames" : une image par pose (fond vert ou blanc).
+// - "derived" : une pose fabriquée à partir de deux autres (ex. clignement).
 //
 // Toutes les poses sont ensuite alignées : pieds sur la même ligne, tête au même
 // centre horizontal. C'est ce qui évite l'effet « une autre image » au changement.
@@ -13,7 +14,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { backgroundAlpha, keepMainComponents, blendPatch, alphaBBox } from './lib/sprites.mjs';
+import { backgroundAlpha, keepMainComponents, blendPatch, alphaBBox, transplantRegions } from './lib/sprites.mjs';
 import { estimateKey, keyAlpha, despill, findFigures, figureAnchor, alignLayout } from './lib/sheet.mjs';
 
 const [configPath, srcDir] = process.argv.slice(2);
@@ -176,6 +177,16 @@ for (const [i, k] of keys.entries()) {
   manifest.frames[k] = file;
   // Case isolée, utile pour demander une variante de visage (yeux fermés, parole…).
   await sharp(layer).png().toFile(path.join(outDir, 'cases', file));
+}
+
+// --- Poses dérivées : zones d'une pose greffées sur une autre ------------------
+// Ex. idle_blink = idle avec les yeux fermés d'idle_content. Coordonnées en pixels
+// de l'image finale (outW × outH), zones elliptiques adoucies (voir transplantRegions).
+for (const [k, def] of Object.entries(config.derived ?? {})) {
+  const raw = async (name) => (await sharp(path.join(outDir, `${name}.png`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data;
+  const out = transplantRegions(await raw(def.base), await raw(def.from), outW, outH, def.regions);
+  await sharp(out, { raw: { width: outW, height: outH, channels: 4 } }).png().toFile(path.join(outDir, `${k}.png`));
+  manifest.frames[k] = `${k}.png`;
 }
 
 // --- Aperçu de contrôle : chaque pose à 50 % par-dessus idle, sur fond sombre ---

@@ -4,12 +4,49 @@
   "outputHeight": 480,
   "lines": "sprites/frieren.lines.json",
   "sheets": [
-    { "src": "planche1.png", "poses": ["idle", "idle_content", "happy", "alert", "yawn", "sleep"] },
-    { "src": "planche2.png", "ref": "idle_ref", "poses": ["idle_ref", "float", "float_front", "wave", "stretch", "read"] }
+    {
+      "src": "planche1.png",
+      "poses": [
+        "idle",
+        "idle_content",
+        "happy",
+        "alert",
+        "yawn",
+        "sleep"
+      ]
+    },
+    {
+      "src": "planche2.png",
+      "ref": "idle_ref",
+      "poses": [
+        "idle_ref",
+        "float",
+        "float_front",
+        "wave",
+        "stretch",
+        "read"
+      ]
+    }
   ],
   "frames": {
-    "float": { "offsetY": 0 },
-    "float_front": { "offsetY": 0 }
+    "float": {
+      "offsetY": 0
+    },
+    "float_front": {
+      "offsetY": 0
+    }
   },
-  "icon": { "frame": "idle" }
+  "icon": {
+    "frame": "idle"
+  },
+  "derived": {
+    "idle_blink": {
+      "base": "idle",
+      "from": "idle_content",
+      "regions": [
+        { "cx": 115, "cy": 139, "rx": 25, "ry": 20, "ryTop": 24, "dx": 17, "dy": -1 },
+        { "cx": 195, "cy": 129, "rx": 27, "ry": 21, "ryTop": 25, "dx": 8, "dy": 3 }
+      ]
+    }
+  }
 }

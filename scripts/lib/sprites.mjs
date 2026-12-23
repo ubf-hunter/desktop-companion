@@ -129,3 +129,32 @@ export function alphaBBox(alpha, W, H) {
       }
   return x1 < 0 ? null : [x0, y0, x1, y1];
 }
+
+/**
+ * Greffe des zones elliptiques d'une image RGBA source dans une image RGBA de base
+ * (ex. les yeux fermés d'une pose posés sur la pose de repos, pour le clignement).
+ * Chaque zone : centre (cx, cy), rayons rx / ry (ryTop pour la moitié haute, si
+ * différent), décalage (dx, dy) vers la source, bord adouci sur `feather` pixels.
+ * L'alpha de la base est conservé.
+ */
+export function transplantRegions(base, src, W, H, regions) {
+  const out = new Uint8Array(base);
+  for (const r of regions) {
+    const f = r.feather ?? 3;
+    const top = r.ryTop ?? r.ry;
+    for (let y = Math.max(0, Math.floor(r.cy - top)); y <= Math.min(H - 1, Math.ceil(r.cy + r.ry)); y++) {
+      for (let x = Math.max(0, Math.floor(r.cx - r.rx)); x <= Math.min(W - 1, Math.ceil(r.cx + r.rx)); x++) {
+        const sx = x + r.dx, sy = y + r.dy;
+        if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+        const ry = y < r.cy ? top : r.ry;
+        const d = Math.hypot((x - r.cx) / r.rx, (y - r.cy) / ry);
+        const depth = (1 - d) * Math.min(r.rx, ry); // distance approx. au bord, en pixels
+        if (depth <= 0) continue;
+        const t = f > 0 ? Math.min(1, depth / f) : 1;
+        const i = (y * W + x) * 4, j = (sy * W + sx) * 4;
+        for (let c = 0; c < 3; c++) out[i + c] = Math.round(base[i + c] * (1 - t) + src[j + c] * t);
+      }
+    }
+  }
+  return out;
+}

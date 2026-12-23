@@ -6,11 +6,16 @@ const fs = require('node:fs');
 const scheduler = require('./scheduler.cjs');
 
 const ROOT = app.getAppPath();
+// Même dossier de données en développement et une fois installé (le nom du produit
+// installé diffère du nom du paquet, ce qui changerait sinon le dossier).
+app.setPath('userData', path.join(app.getPath('appData'), 'desktop-companion'));
+// Une seule Frieren à la fois, même si l'appli est relancée (démarrage avec Windows + clic).
+if (!app.requestSingleInstanceLock()) app.quit();
 // La fenêtre est une bande transparente de toute la largeur de l'écran : le personnage
 // s'y déplace en CSS (fluide, synchronisé sur l'écran) au lieu de déplacer la fenêtre.
 // La zone vide laisse passer les clics.
 const WIN_H = 460; // de la place au-dessus de la tête pour la bulle de dialogue
-const SIZES = { small: 105, medium: 135, large: 190 };
+const SIZES = { small: 70, medium: 90, large: 120 }; // ≈ 1,5 / 2 / 2,7 cm sur un écran 15,6"
 
 // Pack privé (ignoré par Git) s'il existe, sinon le personnage de démonstration.
 function resolvePackDir() {
@@ -77,6 +82,18 @@ function stripBounds() {
 let win;
 let tray;
 
+// Démarrage avec Windows. En développement, Windows doit relancer electron.exe avec le
+// chemin du projet ; une fois installé, l'exécutable suffit.
+function loginItemArgs() {
+  return app.isPackaged ? [] : [app.getAppPath()];
+}
+function startsWithWindows() {
+  return app.getLoginItemSettings({ args: loginItemArgs() }).openAtLogin;
+}
+function setStartsWithWindows(on) {
+  app.setLoginItemSettings({ openAtLogin: on, args: loginItemArgs() });
+}
+
 function createWindow() {
   const { x, y, width, height } = stripBounds();
   win = new BrowserWindow({
@@ -102,6 +119,14 @@ function createWindow() {
   // pour que la page détecte quand la souris passe sur le personnage.
   win.setIgnoreMouseEvents(true, { forward: true });
 
+  // Si la page plante, on le note et on la recharge : Frieren ne doit pas disparaître.
+  win.webContents.on('render-process-gone', (_e, d) => {
+    console.error(`[companion] page plantée : ${d.reason} (${d.exitCode})`);
+    if (d.reason !== 'clean-exit') setTimeout(() => win?.reload(), 1000);
+  });
+  if (process.env.ELECTRON_ENABLE_LOGGING) {
+    win.webContents.on('console-message', (e) => console.log(`[page] ${e.message}`));
+  }
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
 }
@@ -169,7 +194,7 @@ function showNext() {
     const a = screen.getDisplayMatching(win.getBounds()).workArea;
     const [x, y] = win.getPosition();
     const need = yForBubble(a);
-    if (y < need) win.setPosition(x, need);
+    if (y < need) win.setBounds({ x, y: need, width: win.getBounds().width, height: WIN_H });
   }
   if (!win.isVisible()) win.show();
   win.webContents.send('reminder:show', { ...current, hour: new Date().getHours() });
@@ -222,6 +247,7 @@ function buildMenu() {
       placeStrip();
       win.webContents.send('place:reset');
     } },
+    { label: 'Lancer au démarrage de Windows', type: 'checkbox', checked: startsWithWindows(), click: (item) => setStartsWithWindows(item.checked) },
     { type: 'separator' },
     { label: 'Quitter', role: 'quit' },
   ]);
@@ -281,8 +307,10 @@ ipcMain.on('drag:move', (_e, { screenY }) => {
   const a = screen.getDisplayMatching(win.getBounds()).workArea;
   const r = yRange(a);
   const y = Math.max(r.min, Math.min(r.max, Math.round(drag.wy + screenY - drag.screenY)));
-  const [x] = win.getPosition();
-  win.setPosition(x, y);
+  // setBounds plutôt que setPosition : à 125 % / 150 %, setPosition fait grandir la
+  // fenêtre de quelques pixels à chaque appel (bogue Electron), jusqu'à couvrir la barre des tâches.
+  const { x, width } = win.getBounds();
+  win.setBounds({ x, y, width, height: WIN_H });
 });
 ipcMain.on('drag:end', () => {
   if (!drag) return;
@@ -290,6 +318,8 @@ ipcMain.on('drag:end', () => {
   logBounds('drag:end');
   writeState({ y: win.getPosition()[1] });
 });
+
+app.on('second-instance', () => win?.show());
 
 app.whenReady().then(() => {
   protocol.handle('pack', async (request) => {

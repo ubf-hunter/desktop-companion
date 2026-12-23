@@ -3,6 +3,7 @@ import { api } from './companion.js';
 import { playChime } from './chime.js';
 import { pickLine } from './lines.js';
 import Bubble from './Bubble.jsx';
+import Sparkles from './Sparkles.jsx';
 
 const ALPHA_HIT = 40; // opacité minimale pour considérer qu'on touche le personnage
 const DOZE_AFTER_MS = 2 * 60 * 1000; // sans survol pendant 2 min, elle s'endort
@@ -48,6 +49,8 @@ export default function Character({ pack, settings, lines }) {
 
   const imgRef = useRef(null);
   const moverRef = useRef(null); // porte la position horizontale
+  const stageRef = useRef(null);
+  const sparkRef = useRef(null); // étincelles magiques
   const swapRef = useRef(null); // petit tassement qui masque les changements de pose
   const xRef = useRef(null); // centre du personnage dans la bande, en px
   const walkRef = useRef(null); // animation de promenade en cours
@@ -150,6 +153,30 @@ export default function Character({ pack, settings, lines }) {
     }
   }
 
+  // Étincelles : 'head' (joie), 'ring' (rappel), 'feet' (traînée en vol).
+  // Calculées dans la bande entière, pour que la traînée reste derrière elle en vol.
+  function sparkle(kind) {
+    const stage = stageRef.current, mover = moverRef.current;
+    if (!stage || !mover || !sparkRef.current) return;
+    const w = widthRef.current, h = settingsRef.current.height;
+    const x = mover.getBoundingClientRect().left - stage.getBoundingClientRect().left + (pack.anchorX ?? 0.5) * w;
+    const feet = 6 + (1 - (pack.groundY ?? 1)) * h;
+    const opts = {
+      head: { count: 6, y: feet + h * 0.7, spread: w * 0.5, rise: 28 },
+      ring: { count: 9, y: feet + h * 0.5, spread: w * 0.75, rise: 34 },
+      soft: { count: 3, y: feet + h * 0.75, spread: w * 0.4, rise: 18 },
+      feet: { count: 1, y: feet + 10, spread: w * 0.18, rise: 16 },
+    }[kind];
+    sparkRef.current.burst({ x, ...opts });
+  }
+
+  // Traînée d'étincelles sous les pieds pendant la lévitation.
+  useEffect(() => {
+    if (!lifted) return;
+    const t = setInterval(() => sparkle('feet'), 240);
+    return () => clearInterval(t);
+  }, [lifted]);
+
   const actions = {
     sway: async () => {
       setMotion('sway');
@@ -157,6 +184,7 @@ export default function Character({ pack, settings, lines }) {
     },
     content: async () => {
       show('idle_content');
+      sparkle('soft');
       await wait(rand(2500, 4000));
     },
     read: async () => {
@@ -175,6 +203,7 @@ export default function Character({ pack, settings, lines }) {
     hop: async () => {
       show('happy');
       setMotion('hop');
+      setTimeout(() => sparkle('head'), 380); // au sommet du saut
       await wait(1100);
     },
     wander: async () => {
@@ -231,11 +260,15 @@ export default function Character({ pack, settings, lines }) {
       setMotion('none');
       playChime();
       show(has('alert') ? 'alert' : 'idle'); // se réveille ou sursaute
+      sparkle('ring');
       setBubble({ text: pickLine(lines, r.kind, { label: r.label, hour: r.hour }), withActions: true });
       await wait(1400);
       // Puis un geste adapté : s'étirer pour une pause, saluer pour l'heure.
       const gesture = { pause: 'stretch', hourly: 'wave' }[r.kind];
-      if (reminderRef.current === r) show(gesture && has(gesture) ? gesture : 'idle');
+      if (reminderRef.current === r) {
+        show(gesture && has(gesture) ? gesture : 'idle');
+        if (gesture) sparkle('soft');
+      }
     });
   }, [pack]);
 
@@ -244,7 +277,10 @@ export default function Character({ pack, settings, lines }) {
     if (!r) return;
     api.answerReminder(r.key, action);
     setBubble({ text: pickLine(lines, action), withActions: false });
-    if (action === 'done') show(has('idle_content') ? 'idle_content' : 'idle');
+    if (action === 'done') {
+      show(has('idle_content') ? 'idle_content' : 'idle');
+      sparkle('head'); // bravo
+    }
     else show('idle');
     setTimeout(() => {
       if (reminderRef.current !== r) return;
@@ -377,7 +413,8 @@ export default function Character({ pack, settings, lines }) {
   const anchorX = pack.anchorX ?? 0.5;
   const groundY = pack.groundY ?? 1;
   return (
-    <div className={`stage${dragging ? ' dragging' : ''}`}>
+    <div className={`stage${dragging ? ' dragging' : ''}`} ref={stageRef}>
+      <Sparkles ref={sparkRef} />
       <div className="mover" ref={moverRef} style={{ width }}>
         {bubble && (
           <Bubble
@@ -391,7 +428,7 @@ export default function Character({ pack, settings, lines }) {
         {/* Ombre au sol : reste au sol quand elle s'élève (rétrécit et pâlit). */}
         <div
           className={`shadow${lifted ? ' up' : ''} motion-${motion}`}
-          style={{ left: `${anchorX * 100}%`, bottom: `${(1 - groundY) * height - 5}px`, width: width * 0.55 }}
+          style={{ left: `${anchorX * 100}%`, bottom: `${(1 - groundY) * height - Math.max(3, width * 0.05)}px`, width: width * 0.55, height: Math.max(5, width * 0.11) }}
         />
         <div className={`lift${lifted ? ' up' : ''}`}>
           <div className="bob">

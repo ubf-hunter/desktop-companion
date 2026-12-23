@@ -24,7 +24,7 @@ body,
 /* Ombre au sol, sous les pieds */
 .shadow {
   position: absolute;
-  height: 11px;
+  height: 11px; /* écrasée par la taille du personnage */
   transform: translateX(-50%);
   border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.2) 55%, transparent);
@@ -244,4 +244,37 @@ body,
     opacity: 1;
     transform: translateX(calc(-50% + var(--shift, 0px))) translateY(0) scale(1);
   }
+}
+
+/* --- Étincelles magiques ---------------------------------------------------- */
+.sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.spark {
+  position: absolute;
+  opacity: 0;
+  /* contour bleuté pour rester visible sur un fond clair, halo de la couleur */
+  filter: drop-shadow(0 0 1px rgba(30, 60, 120, 0.85)) drop-shadow(0 0 3px currentColor);
+  animation-name: spark;
+  animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  animation-fill-mode: both;
+}
+.spark i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: currentColor;
+  /* étoile à quatre branches */
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+@keyframes spark {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.2) rotate(0deg); }
+  25% { opacity: 1; transform: translate(calc(var(--dx) * 0.3), calc(var(--dy) * 0.3)) scale(1) rotate(45deg); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3) rotate(120deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sparkles { display: none; }
 }

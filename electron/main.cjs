@@ -121,6 +121,8 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'floating');
+  // À la fermeture, les minuteurs encore actifs ne doivent plus toucher à la fenêtre détruite.
+  win.on('closed', () => (win = null));
   // Par défaut les clics traversent la fenêtre ; `forward` garde les mousemove
   // pour que la page détecte quand la souris passe sur le personnage.
   win.setIgnoreMouseEvents(true, { forward: true });

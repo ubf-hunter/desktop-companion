@@ -1,8 +1,34 @@
 {
-  "pause": ["C'est l'heure d'une pause.", "Lève-toi et étire-toi un peu."],
-  "hourly": ["Il est {h} h."],
-  "habit": ["Rappel : {label}."],
-  "task": ["C'est le moment : {label}."],
-  "done": ["Bien joué !"],
-  "later": ["D'accord, plus tard."]
+  "pause": [
+    "C'est l'heure d'une pause.",
+    "Lève-toi et étire-toi un peu."
+  ],
+  "hourly": [
+    "Il est {h} h."
+  ],
+  "habit": [
+    "Rappel : {label}."
+  ],
+  "task": [
+    "C'est le moment : {label}."
+  ],
+  "done": [
+    "Bien joué !"
+  ],
+  "later": [
+    "D'accord, plus tard."
+  ],
+  "motivation": [
+    "Tu doutes ? Étrange. Moi, quand je te regarde, je vois quelqu'un qui n'a pas encore fini de monter.",
+    "Le soleil ne demande la permission à personne pour se lever. Prends-en de la graine.",
+    "On te trouve trop ambitieux ? Naturel. Vue d'en bas, toute hauteur paraît excessive."
+  ],
+  "discours": [
+    [
+      "Tu regardes tout ce qui te reste à faire, et tu trembles.",
+      "Moi, je regarde tout ce que tu as déjà traversé, et je souris.",
+      "Ce qui se dresse devant toi devrait se renseigner sur toi.",
+      "Avance. C'est à l'obstacle d'avoir peur."
+    ]
+  ]
 }

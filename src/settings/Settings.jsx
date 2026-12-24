@@ -82,6 +82,15 @@ export default function Settings() {
       </section>
 
       <section>
+        <h2>Motivation</h2>
+        <Toggle checked={config.motivation.enabled} onChange={(enabled) => update({ motivation: { ...config.motivation, enabled } })} label="Me lancer des discours de motivation" />
+        <p className="row">
+          Toutes les <NumberField value={config.motivation.everyMin} min={5} max={480} suffix="min" onChange={(everyMin) => update({ motivation: { ...config.motivation, everyMin } })} />
+        </p>
+        <p className="hint">Seulement avec un personnage qui a des discours, comme Hélion.</p>
+      </section>
+
+      <section>
         <h2>Habitudes</h2>
         {config.habits.map((h) => (
           <div className="habit" key={h.id}>

@@ -6,13 +6,17 @@ const noop = () => {};
 const DEFAULT_REMINDERS = {
   pause: { enabled: true, everyMin: 50 },
   hourly: { enabled: true, from: 8, to: 20 },
+  motivation: { enabled: true, everyMin: 45 },
   habits: [{ id: 'eau', label: "Boire un verre d'eau", everyMin: 120, enabled: true }],
   tasks: [],
   snoozeMin: 10,
 };
 
 async function browserPack() {
-  for (const base of ['/assets-private/frieren/', '/characters/placeholder/']) {
+  // Aperçu navigateur : ?pack=helion choisit un pack privé, ?pack=placeholder la démo.
+  const wanted = new URLSearchParams(location.search).get('pack');
+  const first = wanted ? [`/assets-private/${wanted}/`, `/characters/${wanted}/`] : [];
+  for (const base of [...first, '/assets-private/frieren/', '/characters/placeholder/']) {
     const res = await fetch(`${base}manifest.json`).catch(() => null);
     if (res?.ok && res.headers.get('content-type')?.includes('json')) return { ...(await res.json()), baseUrl: base };
   }
@@ -21,7 +25,7 @@ async function browserPack() {
 
 export const api = window.companion
   ? {
-      getPack: async () => ({ ...(await window.companion.getPack()), baseUrl: 'pack://local/' }),
+      getPack: window.companion.getPack,
       getSettings: window.companion.getSettings,
       onSettings: window.companion.onSettings,
       getPlace: window.companion.getPlace,

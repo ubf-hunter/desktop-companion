@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './companion.js';
 import { playChime } from './chime.js';
-import { pickLine } from './lines.js';
+import { pickLine, pickSpeech, readingMs } from './lines.js';
 import Bubble from './Bubble.jsx';
 import Sparkles from './Sparkles.jsx';
 
@@ -46,6 +46,8 @@ export default function Character({ pack, settings, lines }) {
   const [dragging, setDragging] = useState(false);
   const [bubble, setBubble] = useState(null); // { text, withActions }
   const reminderRef = useRef(null); // rappel affiché en ce moment
+  const speechRef = useRef(null); // discours en cours : { pages, i, timer }
+  const lastSpeechRef = useRef(null);
 
   const imgRef = useRef(null);
   const moverRef = useRef(null); // porte la position horizontale
@@ -261,6 +263,7 @@ export default function Character({ pack, settings, lines }) {
       playChime();
       show(has('alert') ? 'alert' : 'idle'); // se réveille ou sursaute
       sparkle('ring');
+      if (r.kind === 'motivation') return startSpeech();
       setBubble({ text: pickLine(lines, r.kind, { label: r.label, hour: r.hour }), withActions: true });
       await wait(1400);
       // Puis un geste adapté : s'étirer pour une pause, saluer pour l'heure.
@@ -271,6 +274,40 @@ export default function Character({ pack, settings, lines }) {
       }
     });
   }, [pack]);
+
+  // --- Discours de motivation : une bulle après l'autre, une pose par bulle ---
+  const SPEECH_POSES = ['speech', 'point', 'sun_high', 'speech', 'point'];
+  function startSpeech() {
+    const pages = pickSpeech(lines, lastSpeechRef.current);
+    lastSpeechRef.current = pages[0];
+    speechRef.current = { pages, i: -1, timer: null };
+    nextPage();
+  }
+  // Passe à la bulle suivante, au clic ou une fois le temps de lecture écoulé.
+  function nextPage() {
+    const s = speechRef.current;
+    if (!s) return;
+    clearTimeout(s.timer);
+    s.i += 1;
+    if (s.i >= s.pages.length) return endSpeech();
+    const last = s.i === s.pages.length - 1;
+    // Le final d'un vrai discours est triomphal ; une phrase seule reste posée.
+    const wanted = s.pages.length === 1 ? ['sun_calm', 'speech'] : last ? ['triumph', 'happy'] : [SPEECH_POSES[s.i % SPEECH_POSES.length], 'wave'];
+    show(wanted.find(has) ?? 'idle');
+    if (last) sparkle('ring');
+    setBubble({ text: s.pages[s.i], speech: true, last });
+    s.timer = setTimeout(nextPage, readingMs(s.pages[s.i]));
+  }
+  function endSpeech() {
+    const r = reminderRef.current;
+    speechRef.current = null;
+    reminderRef.current = null;
+    setBubble(null);
+    show('idle');
+    busyRef.current = false;
+    if (r) api.answerReminder(r.key, 'done');
+  }
+  useEffect(() => () => clearTimeout(speechRef.current?.timer), []);
 
   function answer(action) {
     const r = reminderRef.current;
@@ -421,7 +458,8 @@ export default function Character({ pack, settings, lines }) {
             text={bubble.text}
             bottom={height + 22}
             shift={bubbleShift}
-            onDone={bubble.withActions ? () => answer('done') : null}
+            doneLabel={bubble.speech ? (bubble.last ? 'Compris' : 'Suite') : 'Fait'}
+            onDone={bubble.speech ? nextPage : bubble.withActions ? () => answer('done') : null}
             onLater={bubble.withActions ? () => answer('later') : null}
           />
         )}

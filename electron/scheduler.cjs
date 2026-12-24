@@ -3,7 +3,7 @@
 //
 // config  : ce que l'utilisateur règle (pauses, heure, habitudes, tâches).
 // runtime : ce que le programme mémorise ({ nextAt: { clé: horodatage }, done: { idTâche: true } }).
-// Clés : 'pause', 'hourly', 'habit:<id>', 'task:<id>'.
+// Clés : 'pause', 'hourly', 'motivation', 'habit:<id>', 'task:<id>'.
 
 const MIN = 60_000;
 const TASK_GRACE = 30 * MIN; // une tâche manquée de moins de 30 min est encore rappelée
@@ -24,6 +24,7 @@ function entries(config) {
   const list = [];
   if (config.pause?.enabled) list.push({ key: 'pause', kind: 'pause', label: 'Pause', everyMin: config.pause.everyMin });
   if (config.hourly?.enabled) list.push({ key: 'hourly', kind: 'hourly', label: 'Heure' });
+  if (config.motivation?.enabled) list.push({ key: 'motivation', kind: 'motivation', label: 'Motivation', everyMin: config.motivation.everyMin });
   for (const h of config.habits ?? []) {
     if (h.enabled !== false) list.push({ key: `habit:${h.id}`, kind: 'habit', label: h.label, everyMin: h.everyMin });
   }
@@ -54,15 +55,18 @@ function sync(config, runtime = {}, now) {
   return { nextAt, done, taskAt };
 }
 
-/** Au démarrage ou au réveil du PC : on ne rattrape que les tâches manquées de peu. */
-function catchUp(config, runtime, now) {
+/**
+ * Au démarrage ou au réveil du PC : on ne rattrape que les tâches manquées de peu.
+ * `keepTasks` : garder toutes les tâches (personnage fermé puis rouvert), même anciennes.
+ */
+function catchUp(config, runtime, now, { keepTasks = false } = {}) {
   const nextAt = { ...runtime.nextAt };
   const done = { ...runtime.done };
   for (const e of entries(config)) {
     const t = nextAt[e.key];
     if (t == null || t > now) continue;
     if (e.kind === 'task') {
-      if (now - t > TASK_GRACE) {
+      if (!keepTasks && now - t > TASK_GRACE) {
         delete nextAt[e.key];
         done[e.id] = true; // trop tard : on ne la rappelle plus
       }
@@ -111,6 +115,7 @@ function defaultConfig() {
   return {
     pause: { enabled: true, everyMin: 50 },
     hourly: { enabled: true, from: 8, to: 20 },
+    motivation: { enabled: true, everyMin: 45 },
     habits: [{ id: 'eau', label: "Boire un verre d'eau", everyMin: 120, enabled: true }],
     tasks: [],
     snoozeMin: 10,

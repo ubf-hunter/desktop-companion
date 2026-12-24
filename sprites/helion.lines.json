@@ -1,0 +1,60 @@
+{
+  "motivation": [
+    "Tu doutes ? Étrange. Moi, quand je te regarde, je vois quelqu'un qui n'a pas encore fini de monter.",
+    "Le soleil ne demande la permission à personne pour se lever. Prends-en de la graine.",
+    "On te trouve trop ambitieux ? Naturel. Vue d'en bas, toute hauteur paraît excessive.",
+    "Baisser la tête ? Pour quoi faire ? Ta couronne tomberait.",
+    "Ce problème se croit difficile. Laisse-lui cette illusion encore une minute, puis règle-le.",
+    "Je ne te souhaite pas bonne chance. La chance, c'est pour ceux qui ne sont pas toi.",
+    "Tu es tombé ? Magnifique. Le sol aura eu l'honneur de te rencontrer. Maintenant, debout.",
+    "Les autres cherchent la lumière. Toi, travaille jusqu'à ce qu'ils aient besoin d'ombre.",
+    "Ton nom mérite d'être prononcé avec respect. Commence par le faire toi-même.",
+    "Même à minuit, je sais que midi m'appartient. Ton heure vient aussi. Prépare-la."
+  ],
+  "discours": [
+    [
+      "Écoute-moi bien, je ne m'adresse pas à n'importe qui.",
+      "Chaque matin, le monde entier attend le soleil. Lui n'attend personne.",
+      "Alors cesse d'attendre qu'on croie en toi.",
+      "Lève-toi, et laisse-les s'habituer à ta lumière."
+    ],
+    [
+      "On t'a appris à t'excuser d'être doué. Quelle étrange leçon.",
+      "Une montagne s'excuse-t-elle de cacher l'horizon ?",
+      "Sois immense. Sois juste. Et n'en demande pardon à personne."
+    ],
+    [
+      "Tu regardes tout ce qui te reste à faire, et tu trembles.",
+      "Moi, je regarde tout ce que tu as déjà traversé, et je souris.",
+      "Ce qui se dresse devant toi devrait se renseigner sur toi.",
+      "Avance. C'est à l'obstacle d'avoir peur."
+    ]
+  ],
+  "pause": [
+    "Même le soleil se couche, et nul n'ose le traiter de paresseux. Repose-toi.",
+    "Un roi s'étire avant de régner. Debout.",
+    "Quitte cet écran un instant. Il s'en remettra. Difficilement, mais il s'en remettra."
+  ],
+  "hourly": [
+    "Il est {h} h. L'heure est honorée que tu la remarques.",
+    "{h} h. Une heure de plus où personne ne t'a égalé.",
+    "Déjà {h} h. Le temps court. Il tente de te suivre."
+  ],
+  "habit": [
+    "{label}. La grandeur est une habitude, entretiens la tienne.",
+    "Rituel royal : {label}."
+  ],
+  "task": [
+    "Le moment est venu : {label}. Cette tâche ignore encore à qui elle a affaire.",
+    "{label}. Fais-le comme si ton nom devait être gravé dessus."
+  ],
+  "done": [
+    "Évidemment. Je n'en attendais pas moins.",
+    "Accompli. Le contraire m'aurait surpris.",
+    "Voilà. Savoure, tu l'as mérité."
+  ],
+  "later": [
+    "Soit. Mais un roi tient parole : je reviendrai.",
+    "Plus tard, donc. C'est toi qui commandes à l'heure."
+  ]
+}

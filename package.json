@@ -39,7 +39,7 @@
       "electron/**",
       "characters/**",
       "assets-private/*/*.{png,json}",
-      "!assets-private/sources/**",
+      "!assets-private/sources*/**",
       "!assets-private/**/_controle.png",
       "build/tray.png",
       "package.json",

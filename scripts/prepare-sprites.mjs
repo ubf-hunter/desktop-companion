@@ -124,6 +124,8 @@ const anchors = {};
 for (const k of keys) {
   const f = frames[k];
   anchors[k] = figureAnchor(f.alpha, f.W, [0, 0, f.W - 1, f.H - 1]);
+  // Un grand accessoire (arme sur l'épaule) fausse le centre calculé : la config peut le fixer (0..1).
+  if (f.centerX != null) anchors[k] = { ...anchors[k], cx: f.centerX * f.W };
 }
 const layout = alignLayout(
   keys.map((k) => {

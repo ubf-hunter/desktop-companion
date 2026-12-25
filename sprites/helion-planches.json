@@ -1,0 +1,12 @@
+{
+  "name": "Hélion",
+  "outDir": "assets-private/helion",
+  "outputHeight": 480,
+  "lines": "sprites/helion.lines.json",
+  "sheets": [
+    { "src": "planche1.png", "poses": ["idle", "idle_content", "happy", "alert", "yawn", "sleep"] },
+    { "src": "planche2.png", "ref": "idle_ref", "poses": ["idle_ref", "float", "float_front", "wave", "stretch", "read"] },
+    { "src": "planche3.png", "ref": "idle_ref2", "poses": ["idle_ref2", "speech", "point", "sun_high", "sun_calm", "triumph"] }
+  ],
+  "icon": { "frame": "idle" }
+}

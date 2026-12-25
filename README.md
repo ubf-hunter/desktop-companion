@@ -11,7 +11,9 @@ Electron + React + Vite.
 - Le personnage respire, cligne des yeux, lit, bâille et s'endort, saute de joie, se promène en lévitation avec une ombre au sol et une traînée d'étincelles.
 - Rappels : pauses régulières, tâches à heure fixe, annonce de l'heure, avec bulle de dialogue, carillon discret et boutons « Fait » / « Plus tard ».
 - On le déplace à la souris, partout sur l'écran ; sa position est mémorisée.
-- Icône dans la zone de notification : rappels, taille, promenade, démarrage avec Windows, replacer, quitter.
+- `Ctrl+Alt+C` ferme le personnage et le rouvre (`Ctrl+Alt+Maj+C` si le premier est déjà pris). Fermé, il garde les tâches manquées pour son retour.
+- Plusieurs personnages au choix ; certains lancent des discours de motivation.
+- Icône dans la zone de notification : rappels, personnage, taille, promenade, démarrage avec Windows, replacer, quitter.
 
 ## Lancer
 

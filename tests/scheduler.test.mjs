@@ -88,3 +88,26 @@ test("l'habitude porte son libellé", () => {
   assert.equal(r.kind, 'habit');
   assert.equal(r.label, "Boire de l'eau");
 });
+
+test('la motivation tombe à son intervalle et repart après « done »', () => {
+  const c = config({ pause: { enabled: false }, hourly: { enabled: false }, habits: [], motivation: { enabled: true, everyMin: 45 } });
+  let rt = s.sync(c, {}, at(9));
+  assert.deepEqual(s.due(c, rt, at(9, 44)), []);
+  assert.deepEqual(s.due(c, rt, at(9, 45)).map((r) => r.kind), ['motivation']);
+  rt = s.ack(c, rt, 'motivation', 'done', at(9, 45));
+  assert.equal(rt.nextAt.motivation, at(10, 30));
+});
+
+test('la motivation désactivée est retirée du planning', () => {
+  const on = config({ motivation: { enabled: true, everyMin: 45 } });
+  const off = { ...on, motivation: { enabled: false, everyMin: 45 } };
+  const rt = s.sync(off, s.sync(on, {}, at(9)), at(9, 10));
+  assert.equal(rt.nextAt.motivation, undefined);
+  assert.equal(rt.nextAt.pause, at(9, 50), 'les autres rappels gardent leur heure');
+});
+
+test('personnage rouvert : les tâches manquées sont gardées, pas les pauses ni les heures', () => {
+  const c = config({ habits: [], tasks: [{ id: 'vieille', label: 'Appeler', at: at(10) }] });
+  const rt = s.catchUp(c, s.sync(c, {}, at(9)), at(15), { keepTasks: true });
+  assert.deepEqual(s.due(c, rt, at(15)).map((r) => r.key), ['task:vieille']);
+});

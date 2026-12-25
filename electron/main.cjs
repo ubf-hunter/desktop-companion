@@ -1,9 +1,10 @@
 // Processus principal Electron : fenêtre transparente, toujours au premier plan,
 // qui laisse passer les clics sauf sur le personnage.
-const { app, BrowserWindow, ipcMain, protocol, screen, Tray, Menu, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, screen, Tray, Menu, nativeImage, powerMonitor, globalShortcut } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const scheduler = require('./scheduler.cjs');
+const { listPacks, choosePack, resolvePackFile } = require('./packs.cjs');
 
 const ROOT = app.getAppPath();
 // Même dossier de données en développement et une fois installé (le nom du produit
@@ -17,18 +18,6 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const WIN_H = 460; // de la place au-dessus de la tête pour la bulle de dialogue
 const SIZES = { small: 70, medium: 90, large: 120 }; // ≈ 1,5 / 2 / 2,7 cm sur un écran 15,6"
 
-// Pack privé (ignoré par Git) s'il existe, sinon le personnage de démonstration.
-function resolvePackDir() {
-  const privateDir = path.join(ROOT, 'assets-private');
-  if (fs.existsSync(privateDir)) {
-    for (const name of fs.readdirSync(privateDir)) {
-      const dir = path.join(privateDir, name);
-      if (fs.existsSync(path.join(dir, 'manifest.json'))) return dir;
-    }
-  }
-  return path.join(ROOT, 'characters', 'placeholder');
-}
-const PACK_DIR = resolvePackDir();
 const STATE_FILE = path.join(app.getPath('userData'), 'state.json');
 const REMINDERS_FILE = path.join(app.getPath('userData'), 'reminders.json');
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -50,6 +39,23 @@ function writeJSON(file, data) {
 }
 function writeState(patch) {
   writeJSON(STATE_FILE, { ...readState(), ...patch });
+}
+
+// Personnage affiché : celui choisi dans le menu, sinon le premier pack trouvé.
+const packs = listPacks(ROOT);
+let pack = choosePack(packs, readState().pack);
+
+function switchPack(id) {
+  if (id === pack.id) return;
+  pack = choosePack(packs, id);
+  writeState({ pack: pack.id });
+  // La motivation n'existe que chez les personnages qui ont des discours.
+  queue = queue.filter((r) => r.kind !== 'motivation');
+  if (current?.kind === 'motivation') current = null;
+  reminders.runtime = scheduler.sync(activeConfig(), reminders.runtime, Date.now());
+  saveReminders();
+  refreshTray();
+  win?.webContents.reload(); // la page recharge images et répliques du nouveau pack
 }
 
 // Bande : sur l'écran mémorisé (sinon le principal), à la hauteur mémorisée si elle tient.
@@ -115,6 +121,8 @@ function createWindow() {
     },
   });
   win.setAlwaysOnTop(true, 'floating');
+  // À la fermeture, les minuteurs encore actifs ne doivent plus toucher à la fenêtre détruite.
+  win.on('closed', () => (win = null));
   // Par défaut les clics traversent la fenêtre ; `forward` garde les mousemove
   // pour que la page détecte quand la souris passe sur le personnage.
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -127,6 +135,15 @@ function createWindow() {
   if (process.env.ELECTRON_ENABLE_LOGGING) {
     win.webContents.on('console-message', (e) => console.log(`[page] ${e.message}`));
   }
+  // Après un rechargement (changement de personnage, plantage), le rappel affiché a
+  // disparu de l'écran : on le remet en tête de file au lieu de bloquer les suivants.
+  win.webContents.on('did-finish-load', () => {
+    win.setIgnoreMouseEvents(true, { forward: true });
+    if (!current) return;
+    queue.unshift(current);
+    current = null;
+    setTimeout(showNext, 2500);
+  });
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(ROOT, 'dist', 'index.html'));
 }
@@ -157,37 +174,78 @@ let queue = [];
 let current = null;
 let idleReset = false;
 
+// Réglages réellement appliqués : pas de motivation si le personnage n'a pas de discours.
+function activeConfig() {
+  return pack.motivates ? reminders.config : { ...reminders.config, motivation: { ...reminders.config.motivation, enabled: false } };
+}
+
 function loadReminders() {
   try {
     const saved = JSON.parse(fs.readFileSync(REMINDERS_FILE, 'utf8'));
     reminders = { config: { ...scheduler.defaultConfig(), ...saved.config }, runtime: saved.runtime ?? {} };
   } catch {}
   const now = Date.now();
-  reminders.runtime = scheduler.catchUp(reminders.config, scheduler.sync(reminders.config, reminders.runtime, now), now);
+  reminders.runtime = scheduler.catchUp(activeConfig(), scheduler.sync(activeConfig(), reminders.runtime, now), now);
   saveReminders();
 }
 function saveReminders() {
   writeJSON(REMINDERS_FILE, reminders);
 }
 
+// --- Fermer / rouvrir le personnage ---
+// Fermé, il ne revient pas tout seul : les rappels attendent sa réouverture.
+// L'application reste active, sinon le raccourci ne pourrait pas le rouvrir.
+const SHORTCUTS = ['Control+Alt+C', 'Control+Alt+Shift+C']; // le second si le premier est déjà pris
+let shortcut = null;
+let closed = false;
+
+function closeCompanion() {
+  if (closed || !win) return;
+  closed = true;
+  win.hide();
+  tray?.setContextMenu(buildMenu());
+}
+function openCompanion() {
+  if (!win) return;
+  if (closed) {
+    closed = false;
+    // Pauses et annonces manquées repartent de zéro ; les tâches manquées sont toutes rappelées.
+    reminders.runtime = scheduler.catchUp(activeConfig(), reminders.runtime, Date.now(), { keepTasks: true });
+    saveReminders();
+    setTimeout(tick, 1500);
+  }
+  win.showInactive();
+  tray?.setContextMenu(buildMenu());
+}
+function toggleCompanion() {
+  if (closed) openCompanion();
+  else closeCompanion();
+}
+function registerShortcut() {
+  shortcut = SHORTCUTS.find((s) => globalShortcut.register(s, toggleCompanion)) ?? null;
+  console.log(`[companion] raccourci : ${shortcut ?? 'aucun (déjà pris par une autre application)'}`);
+}
+
 function tick() {
+  if (closed) return;
   const now = Date.now();
   const idle = powerMonitor.getSystemIdleTime();
   if (idle >= IDLE_RESET_S && !idleReset) {
     idleReset = true;
-    reminders.runtime = scheduler.resetPause(reminders.config, reminders.runtime, now);
+    reminders.runtime = scheduler.resetPause(activeConfig(), reminders.runtime, now);
     saveReminders();
   } else if (idle < IDLE_RESET_S) {
     idleReset = false;
   }
-  for (const r of scheduler.due(reminders.config, reminders.runtime, now)) {
+  for (const r of scheduler.due(activeConfig(), reminders.runtime, now)) {
+    if (r.kind === 'motivation' && idle >= 60) continue; // personne devant l'écran : le discours attendra
     if (current?.key !== r.key && !queue.some((q) => q.key === r.key)) queue.push(r);
   }
   showNext();
 }
 
 function showNext() {
-  if (current || !queue.length || !win) return;
+  if (closed || current || !queue.length || !win) return;
   current = queue.shift();
   // Trop haut pour que la bulle soit visible : on redescend juste ce qu'il faut.
   {
@@ -201,7 +259,15 @@ function showNext() {
 }
 
 function fireTest() {
+  openCompanion();
   queue.push({ key: 'test', kind: 'task', label: 'vérifier que la bulle fonctionne' });
+  showNext();
+}
+
+function fireSpeech() {
+  openCompanion();
+  if (current?.kind === 'motivation' || queue.some((r) => r.kind === 'motivation')) return;
+  queue.push({ key: 'motivation', kind: 'motivation', label: 'Motivation' });
   showNext();
 }
 
@@ -237,8 +303,11 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: 'Rappels…', click: openSettings },
     { label: 'Tester un rappel', click: fireTest },
+    ...(pack.motivates ? [{ label: 'Un discours !', click: fireSpeech }] : []),
     { type: 'separator' },
-    { label: 'Afficher / masquer', click: () => (win.isVisible() ? win.hide() : win.show()) },
+    // Raccourci seulement affiché ici : c'est globalShortcut qui l'écoute.
+    { label: closed ? 'Ouvrir le personnage' : 'Fermer le personnage', ...(shortcut && { accelerator: shortcut, registerAccelerator: false }), click: toggleCompanion },
+    { label: 'Personnage', submenu: packs.map((p) => ({ label: p.name, type: 'radio', checked: p.id === pack.id, click: () => switchPack(p.id) })) },
     { label: 'Taille', submenu: [size('small', 'Petite'), size('medium', 'Moyenne'), size('large', 'Grande')] },
     { label: 'Se promener', type: 'checkbox', checked: st.wander, click: (item) => { writeState({ wander: item.checked }); pushSettings(); } },
     { label: 'Replacer en bas à droite', click: () => {
@@ -249,31 +318,35 @@ function buildMenu() {
     } },
     { label: 'Lancer au démarrage de Windows', type: 'checkbox', checked: startsWithWindows(), click: (item) => setStartsWithWindows(item.checked) },
     { type: 'separator' },
-    { label: 'Quitter', role: 'quit' },
+    { label: 'Quitter l’application', role: 'quit' },
   ]);
 }
 
+function trayIcon() {
+  const file = pack.manifest.icon ? path.join(pack.dir, pack.manifest.icon) : path.join(ROOT, 'build', 'tray.png');
+  return nativeImage.createFromPath(file).resize({ width: 16, height: 16 });
+}
+function refreshTray() {
+  tray?.setImage(trayIcon());
+  tray?.setToolTip(`${pack.name} — compagnon de bureau`);
+  tray?.setContextMenu(buildMenu());
+}
 function createTray() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  const iconPath = manifest.icon ? path.join(PACK_DIR, manifest.icon) : path.join(ROOT, 'build', 'tray.png');
-  const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
-  tray = new Tray(icon);
-  tray.setToolTip(`${manifest.name} — compagnon de bureau`);
-  tray.setContextMenu(buildMenu());
+  tray = new Tray(trayIcon());
+  refreshTray();
 }
 
 // --- IPC ---
-ipcMain.handle('pack:get', () => {
-  const manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  return manifest;
-});
+// L'identifiant fait partie de l'adresse : deux packs ont chacun leur idle.png, et le
+// cache de la page ne doit pas les confondre.
+ipcMain.handle('pack:get', () => ({ ...pack.manifest, baseUrl: `pack://local/${encodeURIComponent(pack.id)}/` }));
 
 ipcMain.handle('settings:get', () => settings());
 
 ipcMain.on('reminder:answer', (_e, { key, action }) => {
   if (!current || current.key !== key) return;
   if (key !== 'test') {
-    reminders.runtime = scheduler.ack(reminders.config, reminders.runtime, key, action, Date.now());
+    reminders.runtime = scheduler.ack(activeConfig(), reminders.runtime, key, action, Date.now());
     saveReminders();
   }
   current = null;
@@ -283,7 +356,7 @@ ipcMain.on('reminder:answer', (_e, { key, action }) => {
 ipcMain.handle('reminders:get', () => reminders.config);
 ipcMain.handle('reminders:save', (_e, config) => {
   reminders.config = config;
-  reminders.runtime = scheduler.sync(config, reminders.runtime, Date.now());
+  reminders.runtime = scheduler.sync(activeConfig(), reminders.runtime, Date.now());
   saveReminders();
   return reminders.config;
 });
@@ -319,13 +392,13 @@ ipcMain.on('drag:end', () => {
   writeState({ y: win.getPosition()[1] });
 });
 
-app.on('second-instance', () => win?.show());
+app.on('second-instance', openCompanion);
+app.on('will-quit', () => globalShortcut.unregisterAll());
 
 app.whenReady().then(() => {
   protocol.handle('pack', async (request) => {
-    const file = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '');
-    const full = path.resolve(PACK_DIR, file);
-    if (!full.startsWith(path.resolve(PACK_DIR) + path.sep)) return new Response('Interdit', { status: 403 });
+    const full = resolvePackFile(packs, new URL(request.url).pathname);
+    if (!full) return new Response('Interdit', { status: 403 });
     try {
       const body = await fs.promises.readFile(full);
       return new Response(body, {
@@ -339,6 +412,7 @@ app.whenReady().then(() => {
     }
   });
   createWindow();
+  registerShortcut();
   createTray();
   loadReminders();
   setInterval(tick, TICK_MS);
@@ -353,14 +427,14 @@ app.whenReady().then(() => {
   });
   screen.on('display-removed', placeStrip);
   powerMonitor.on('resume', () => {
-    reminders.runtime = scheduler.catchUp(reminders.config, reminders.runtime, Date.now());
+    reminders.runtime = scheduler.catchUp(activeConfig(), reminders.runtime, Date.now(), { keepTasks: closed });
     saveReminders();
   });
   powerMonitor.on('unlock-screen', () => {
-    reminders.runtime = scheduler.resetPause(reminders.config, reminders.runtime, Date.now());
+    reminders.runtime = scheduler.resetPause(activeConfig(), reminders.runtime, Date.now());
     saveReminders();
   });
-  console.log(`[companion] pack : ${PACK_DIR}`);
+  console.log(`[companion] pack : ${pack.id} (${pack.dir}), motivation : ${pack.motivates}`);
 });
 
 app.on('window-all-closed', () => app.quit());
